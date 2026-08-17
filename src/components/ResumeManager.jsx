@@ -2,6 +2,35 @@ import React, { useState } from 'react';
 import { FileText, Plus, Trash2, Eye, UploadCloud, CheckCircle, Files } from 'lucide-react';
 import { SAMPLE_RESUMES } from '../data/sampleResumes';
 
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+
+const extractPdfText = async (file) => {
+  const arrayBuffer = await file.arrayBuffer();
+
+  const pdf = await pdfjsLib.getDocument({
+    data: arrayBuffer,
+  }).promise;
+
+  let fullText = '';
+
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    const page = await pdf.getPage(pageNumber);
+
+    const content = await page.getTextContent();
+
+    const pageText = content.items
+      .map((item) => item.str)
+      .join(' ');
+
+    fullText += pageText + '\n';
+  }
+
+  return fullText;
+};
+
 export default function ResumeManager({ onResumeSelect, currentResume }) {
   const [resumes, setResumes] = useState([
     { id: 'default-1', label: 'Data Science Resume', source: SAMPLE_RESUMES[0], addedAt: 'Pre-loaded' },
@@ -12,30 +41,52 @@ export default function ResumeManager({ onResumeSelect, currentResume }) {
 
   // Handle multiple file uploads at once
   const handleMultiFileUpload = (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length === 0) return;
+    const handleMultipleUpload = async (e) => {
+  const files = Array.from(e.target.files || []);
 
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const text = event.target.result || `Extracted content from ${file.name}`;
-        const newRes = {
-          id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-          label: file.name.replace(/\.(pdf|txt|docx?)$/i, ''),
-          source: {
-            id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            name: file.name.replace(/\.(pdf|txt|docx?)$/i, ''),
-            rawText: text
-          },
-          addedAt: new Date().toLocaleTimeString()
-        };
-        setResumes(prev => [...prev, newRes]);
+  if (files.length === 0) return;
+
+  for (const file of files) {
+    try {
+      let text = '';
+
+      if (file.type === 'application/pdf') {
+        text = await extractPdfText(file);
+      } else {
+        text = await file.text();
+      }
+
+      console.log('=================================');
+      console.log('RESUME FILE:', file.name);
+      console.log('EXTRACTED RESUME TEXT:');
+      console.log(text);
+      console.log('=================================');
+
+      const newResume = {
+        id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+
+        label: file.name.replace(/\.(pdf|txt|docx)$/i, ''),
+
+        source: {
+          id: 'file-' + Date.now(),
+          name: file.name,
+          rawText: text,
+        },
+
+        addedAt: new Date().toLocaleTimeString(),
       };
-      reader.readAsText(file);
-    });
 
-    // Auto-select the first uploaded file
-    e.target.value = '';
+      setResumes((prev) => [...prev, newResume]);
+      onResumeSelect(newResume.source);
+    } catch (error) {
+      console.error('Error reading resume:', error);
+      alert('Could not read ${file.name}');
+    }
+  }
+
+  // Reset file input so the same file can be selected again
+  e.target.value = '';
+};
   };
 
   const handleAddResume = () => {

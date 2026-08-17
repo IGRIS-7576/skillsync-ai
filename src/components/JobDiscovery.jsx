@@ -6,31 +6,69 @@ export default function JobDiscovery({ parsedResume, githubData }) {
   const [expanded, setExpanded] = useState(null);
 
   // Calculate match for ALL roles automatically
-  const studentSkills = new Set((parsedResume?.extractedSkills || []).map(s => s.name.toLowerCase()));
-  
+const studentSkills = new Set(
+  (parsedResume?.extractedSkills || [])
+    .map(s => {
+      const name = typeof s === "string" ? s : s.name;
+      return name?.toLowerCase().trim();
+    })
+    .filter(Boolean)
+);
+    console.log("RESUME SKILLS:", [...studentSkills]);
+console.log("PARSED RESUME:", parsedResume);
+
   if (githubData?.verified && githubData?.topLanguages) {
     githubData.topLanguages.forEach(l => studentSkills.add(l.language.toLowerCase()));
   }
 
-  const roleMatches = JOB_ROLES.map(role => {
-    let earned = 0;
-    let total = 0;
-    const matched = [];
-    const missing = [];
+ const roleMatches = JOB_ROLES.map(role => {
+  let earned = 0;
+  let total = 0;
 
-    role.requiredSkills.forEach(skill => {
-      total += skill.tfidfWeight;
-      if (studentSkills.has(skill.name.toLowerCase())) {
-        earned += skill.tfidfWeight;
-        matched.push(skill.name);
-      } else {
-        missing.push(skill.name);
-      }
-    });
+  const matched = [];
+  const missing = [];
 
-    const score = total > 0 ? Math.round((earned / total) * 100) : 0;
-    return { ...role, score, matched, missing };
-  }).sort((a, b) => b.score - a.score);
+role.requiredSkills.forEach(skill => {
+  const requiredSkill = skill.name
+    .toLowerCase()
+    .trim()
+    .replace(/[._-]/g, "");
+
+  total += skill.tfidfWeight;
+
+  const isMatched = [...studentskills].some(studentSkill => {
+    const resumeSkill = String(studentSkill)
+      .toLowerCase()
+      .trim()
+      .replace(/[._-]/g, "");
+
+    return (
+      resumeSkill === requiredSkill ||
+      resumeSkill.includes(requiredSkill) ||
+      requiredSkill.includes(resumeSkill)
+    );
+  });
+
+  if (isMatched) {
+    earned += skill.tfidfWeight;
+    matched.push(skill.name);
+  } else {
+    missing.push(skill.name);
+  }
+});
+
+  const score =
+    total > 0
+      ? Math.round((earned / total) * 100)
+      : 0;
+
+  return {
+    ...role,
+    score,
+    matched,
+    missing
+  };
+}).sort((a, b) => b.score - a.score);
 
   const getScoreColor = (s) => s >= 75 ? '#10b981' : s >= 50 ? '#f59e0b' : '#ef4444';
   const getScoreLabel = (s) => s >= 75 ? 'Highly Qualified' : s >= 50 ? 'Moderate Alignment' : 'Needs Skill Elevation';
@@ -116,8 +154,8 @@ export default function JobDiscovery({ parsedResume, githubData }) {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '1.3rem', fontWeight: '800', color }}>{role.score}%</div>
-                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{getScoreLabel(role.score)}</div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: '800', color }}>{Number(role.score)}%</div>
+                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{getScoreLabel(Number(role.score))}</div>
                   </div>
                   {isOpen ? <ChevronUp size={18} color="var(--text-muted)" /> : <ChevronDown size={18} color="var(--text-muted)" />}
                 </div>
@@ -148,16 +186,18 @@ export default function JobDiscovery({ parsedResume, githubData }) {
                   </div>
 
                   {/* Job Vacancy Cards */}
+                  {role.score >= 0 && (
                   <div style={{ marginBottom: '1rem' }}>
                     <div style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--primary-cyan)', marginBottom: '0.5rem' }}>
+
                       💼 Open Vacancies for {role.title}:
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.5rem' }}>
-                      {sampleVacancies.slice(0,role.score >= 95 ? 10 :
-                      role.score >= 92 ? 8 :
-                      role.score >= 89 ? 5 :
-                      role.score >= 85 ? 3 :
-                      role.score >= 80 ? 2 :1).map((v, i) => (
+                      {sampleVacancies.slice(0,(role.score) >= 95 ? 10 :
+                      (role.score) >= 92 ? 8 :
+                      (role.score) >= 89 ? 5 :
+                      (role.score) >= 85 ? 3 :
+                      (role.score) >= 80 ? 2 : 0).map((v, i) => (
                         <div key={i} style={{
                           padding: '0.65rem',
                           borderRadius: '6px',
@@ -172,6 +212,7 @@ export default function JobDiscovery({ parsedResume, githubData }) {
                             <MapPin size={10} /> {v.location} • {v.type}
                           </div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>💰 {role.avgSalary}</div>
+                          {(role.score) > 0 && (
                           <a
                             href={`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(role.title)}`}
                             target="_blank"
@@ -181,10 +222,12 @@ export default function JobDiscovery({ parsedResume, githubData }) {
                           >
                             <ExternalLink size={11} /> Quick Apply
                           </a>
+                          )}
                         </div>
                       ))}
                     </div>
                   </div>
+                  )}
 
                   {/* Certifications */}
                   {role.certifications && role.certifications.length > 0 && (
